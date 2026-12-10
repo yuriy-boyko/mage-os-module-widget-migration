@@ -1,0 +1,21 @@
+{
+    "mageos_widget_migration_backup": {
+        "column": {
+            "backup_id": true,
+            "run_id": true,
+            "entity_type": true,
+            "entity_id": true,
+            "content": true,
+            "migrated_hash": true,
+            "created_at": true,
+            "store_id": true
+        },
+        "index": {
+            "MAGEOS_WIDGET_MIGRATION_BACKUP_RUN_ID": true,
+            "MAGEOS_WIDGET_MIGRATION_BACKUP_ENTITY_TYPE_ENTITY_ID": true
+        },
+        "constraint": {
+            "PRIMARY": true
+        }
+    }
+}

@@ -1,0 +1,20 @@
+{
+    "name": "mage-os/module-widget-migration",
+    "description": "Console command that converts {{widget}} directives stored in Page Builder text elements into CMS Widget elements, with backup and restore.",
+    "type": "magento2-module",
+    "license": "OSL-3.0",
+    "require": {
+        "php": ">=8.1",
+        "magento/module-catalog": "*",
+        "magento/framework": "*",
+        "magento/module-cms": "*",
+        "magento/module-page-builder": "*"
+    },
+    "suggest": {
+        "mage-os/module-page-builder-widget": "Provides the CMS Widget element and its stage previews"
+    },
+    "autoload": {
+        "files": ["registration.php"],
+        "psr-4": {"MageOS\\WidgetMigration\\": ""}
+    }
+}

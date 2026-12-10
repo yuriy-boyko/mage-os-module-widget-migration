@@ -1,0 +1,88 @@
+<?php
+declare(strict_types=1);
+
+namespace MageOS\WidgetMigration\Test\Unit\Model;
+
+use MageOS\WidgetMigration\Model\ContentConverter;
+use PHPUnit\Framework\TestCase;
+
+class ContentConverterTest extends TestCase
+{
+    private const W1 = '{{widget type="Vendor\\Module\\Block\\One" template="a.phtml" value="x{y}"}}';
+    private const W2 = '{{widget type="Vendor\\Module\\Block\\Two" rows="[^[`a`:`b`^]"}}';
+    private const TEXT = '<div data-content-type="text" data-appearance="default" data-element="main">';
+    private const ELEMENT = '<div data-content-type="widget" data-appearance="default" data-element="main">';
+
+    private ContentConverter $converter;
+
+    protected function setUp(): void
+    {
+        $this->converter = new ContentConverter();
+    }
+
+    public function testContentWithoutWidgetsIsUntouched(): void
+    {
+        $result = $this->converter->convert('<div data-content-type="html">hello</div>');
+        $this->assertFalse($result->isChanged());
+        $this->assertSame(0, $result->skipped);
+    }
+
+    public function testSingleWidgetInDivWrapper(): void
+    {
+        $result = $this->converter->convert('<div data-content-type="row">' . self::TEXT . '<div>' . self::W1 . '</div></div></div>');
+        $this->assertSame(
+            '<div data-content-type="row">' . self::ELEMENT . self::W1 . '</div></div>',
+            $result->content
+        );
+        $this->assertSame(1, $result->converted);
+        $this->assertSame(0, $result->skipped);
+    }
+
+    public function testSeveralWidgetsAreSplitIntoOneElementEach(): void
+    {
+        $result = $this->converter->convert(self::TEXT . '<div>' . self::W1 . self::W2 . '</div></div>');
+        $this->assertSame(self::ELEMENT . self::W1 . "</div>\n" . self::ELEMENT . self::W2 . '</div>', $result->content);
+        $this->assertSame(2, $result->converted);
+    }
+
+    public function testParagraphAndBareWrappersAndWhitespace(): void
+    {
+        $this->assertSame(1, $this->converter->convert(self::TEXT . '<p>' . self::W1 . '</p></div>')->converted);
+        $this->assertSame(1, $this->converter->convert(self::TEXT . "\n  " . self::W1 . "\n</div>")->converted);
+        $this->assertSame(2, $this->converter->convert(self::TEXT . "<div>\n" . self::W1 . "\n" . self::W2 . "\n</div>\n</div>")->converted);
+    }
+
+    public function testMixedContentIsSkipped(): void
+    {
+        $content = self::TEXT . '<div>Intro text ' . self::W1 . '</div></div>';
+        $result = $this->converter->convert($content);
+        $this->assertSame($content, $result->content);
+        $this->assertSame(0, $result->converted);
+        $this->assertSame(1, $result->skipped);
+    }
+
+    public function testStyledTextElementIsSkipped(): void
+    {
+        $content = '<div data-content-type="text" data-appearance="default" data-element="main" data-pb-style="X1">'
+            . '<div>' . self::W1 . '</div></div>';
+        $result = $this->converter->convert($content);
+        $this->assertFalse($result->isChanged());
+        $this->assertSame(1, $result->skipped);
+    }
+
+    public function testExistingWidgetElementsAreNotCountedAsSkipped(): void
+    {
+        $content = self::ELEMENT . self::W1 . '</div>';
+        $result = $this->converter->convert($content);
+        $this->assertSame($content, $result->content);
+        $this->assertSame(0, $result->skipped);
+    }
+
+    public function testConversionIsIdempotent(): void
+    {
+        $once = $this->converter->convert(self::TEXT . '<div>' . self::W1 . self::W2 . '</div></div>');
+        $twice = $this->converter->convert($once->content);
+        $this->assertSame($once->content, $twice->content);
+        $this->assertFalse($twice->isChanged());
+    }
+}
