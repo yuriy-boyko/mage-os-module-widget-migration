@@ -6,8 +6,8 @@ A console command that converts `{{widget}}` directives stored in Page Builder *
 A second command converts the **preview options** in `etc/widget.xml` files from the syntax of
 `mage-os/module-page-builder-widget` 1.x to that of 2.0: see [Converting widget.xml preview options](#converting-widgetxml-preview-options).
 
-Why: a directive typed or pasted into a Page Builder text element renders on the storefront, but the stage shows it as
-plain text, and it can only be edited as text. A CMS Widget element shows the widget's stage preview (see
+Why: a widget inside a Page Builder text element renders on the storefront, but the stage shows only a label with the
+widget's name. A CMS Widget element shows the widget's stage preview (see
 `mage-os/module-page-builder-widget`) and is edited with the widget's options form. This module moves existing
 content to that format in bulk, without retyping anything.
 
@@ -309,8 +309,9 @@ checked by hand: on a temporary copy of a block (apply, re-run, restore after a 
 byte-identical), and on a real category with values in 5 store views (every store view converted and restored
 byte-identical, with the EAV normalization described above). Also checked by hand on Magento 2.4.9: a widget value with
 quotes, `&` and tags renders the same before and after the migration and after a restore; and the preview options of a
-widget.xml with 12 widgets are read back by Page Builder Widget 2.0 as declared. Not checked: the previews of converted
-widgets in the Page Builder stage.
+widget.xml with 12 widgets are read back by Page Builder Widget 2.0 as declared. In the Page Builder stage (Hyvä theme),
+converted widgets show their previews, a converted preview template, CSS file and argument are used, and a converted
+widget can be edited and saved with the same storefront output.
 
 ## Limitations
 
