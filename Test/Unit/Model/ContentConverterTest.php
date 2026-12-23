@@ -85,4 +85,19 @@ class ContentConverterTest extends TestCase
         $this->assertSame($once->content, $twice->content);
         $this->assertFalse($twice->isChanged());
     }
+
+    public function testDirectiveIsEncodedAsPageBuilderStoresIt(): void
+    {
+        $directive = '{{widget type="A" title="5&quot; pipe" text="&lt;b&gt; Tom &amp; Jerry" raw="a > b"}}';
+        $result = $this->converter->convert(self::TEXT . '<p>' . $directive . '</p></div>');
+
+        $this->assertSame(
+            self::ELEMENT . '{{widget type="A" title="5&amp;quot; pipe" text="&amp;lt;b&amp;gt; Tom &amp;amp; Jerry"'
+            . ' raw="a &gt; b"}}</div>',
+            $result->content
+        );
+        // decoding that one layer, as the storefront does, gives the original directive
+        $this->assertStringContainsString($directive, htmlspecialchars_decode($result->content, ENT_QUOTES | ENT_HTML5));
+        $this->assertFalse($this->converter->convert($result->content)->isChanged());
+    }
 }

@@ -9,6 +9,11 @@ namespace MageOS\WidgetMigration\Model;
  * Only text elements that hold nothing but widget directives (optionally wrapped in a div or p) are converted.
  * Text elements that mix directives with other content, and directives outside of any Page Builder element, are
  * left untouched and counted as skipped.
+ *
+ * A text element holds HTML that is rendered as it is stored. A widget element holds the directive as the text of its
+ * div: Page Builder writes it HTML-encoded once more, and mage-os/module-page-builder-widget decodes that layer before
+ * the directive is rendered. So the directive is encoded here, or its values would lose their own escaping
+ * (`5&quot; pipe` would become `5" pipe` and end the value).
  */
 class ContentConverter
 {
@@ -33,7 +38,7 @@ class ContentConverter
             function (array $match) use (&$converted): string {
                 preg_match_all('~' . self::DIRECTIVE . '~s', $match[1], $found);
                 $elements = array_map(
-                    static fn (string $directive): string => sprintf(self::WIDGET_ELEMENT, $directive),
+                    fn (string $directive): string => sprintf(self::WIDGET_ELEMENT, $this->encode($directive)),
                     $found[0]
                 );
                 $converted += count($elements);
@@ -55,5 +60,13 @@ class ContentConverter
         $skipped = max(0, substr_count($result, '{{widget') - $inWidgetElements);
 
         return new ConversionResult($result, $converted, $skipped);
+    }
+
+    /**
+     * Encodes the directive as the browser serializes a text node, which is how Page Builder stores it
+     */
+    private function encode(string $directive): string
+    {
+        return str_replace(['&', '<', '>', "\u{a0}"], ['&amp;', '&lt;', '&gt;', '&nbsp;'], $directive);
     }
 }
