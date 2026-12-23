@@ -104,6 +104,27 @@ class MigrateWidgetsCommandTest extends TestCase
         $this->assertStringContainsString('--restore=run-1', $this->tester->getDisplay());
     }
 
+    public function testSplitTextIsPassedOn(): void
+    {
+        $this->migrator->method('generateRunId')->willReturn('run-1');
+        $this->migrator->expects($this->once())->method('migrate')
+            ->with(['cms_page'], [155], false, 'run-1', true)
+            ->willReturn([$this->row()]);
+
+        $this->assertSame(
+            0,
+            $this->tester->execute(['--type' => 'cms_page', '--id' => ['155'], '--split-text' => true])
+        );
+    }
+
+    public function testSplitTextWithRestoreIsRejected(): void
+    {
+        $this->migrator->expects($this->never())->method('restore');
+
+        $this->assertSame(1, $this->tester->execute(['--restore' => 'run-1', '--split-text' => true]));
+        $this->assertStringContainsString('--split-text', $this->tester->getDisplay());
+    }
+
     public function testErrorStatusGivesFailureExitCode(): void
     {
         $this->migrator->method('generateRunId')->willReturn('run-1');

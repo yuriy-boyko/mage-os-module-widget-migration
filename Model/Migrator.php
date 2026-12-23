@@ -41,7 +41,7 @@ class Migrator
      * @param int[] $ids
      * @return array<int, array{type: string, id: int, store: int, label: string, status: string, converted: int, skipped: int, message: string}>
      */
-    public function migrate(array $types, array $ids, bool $apply, string $runId): array
+    public function migrate(array $types, array $ids, bool $apply, string $runId, bool $splitText = false): array
     {
         $report = [];
         foreach ($types as $type) {
@@ -52,7 +52,7 @@ class Migrator
                     continue;
                 }
                 $original = $this->storage->getContent($entity);
-                $result = $this->converter->convert($original);
+                $result = $this->converter->convert($original, $splitText);
                 if (!$result->isChanged() && $result->skipped === 0) {
                     continue;
                 }

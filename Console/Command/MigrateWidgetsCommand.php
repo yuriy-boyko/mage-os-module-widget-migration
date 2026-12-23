@@ -19,6 +19,7 @@ class MigrateWidgetsCommand extends Command
     private const OPTION_TYPE = 'type';
     private const OPTION_ID = 'id';
     private const OPTION_APPLY = 'apply';
+    private const OPTION_SPLIT_TEXT = 'split-text';
     private const OPTION_RESTORE = 'restore';
     private const OPTION_LIST_BACKUPS = 'list-backups';
     private const OPTION_PURGE_BACKUPS = 'purge-backups';
@@ -52,6 +53,12 @@ class MigrateWidgetsCommand extends Command
             )
             ->addOption(self::OPTION_APPLY, null, InputOption::VALUE_NONE, 'Write the changes (backup is saved first)')
             ->addOption(
+                self::OPTION_SPLIT_TEXT,
+                null,
+                InputOption::VALUE_NONE,
+                'Also split text elements that hold widgets next to other content (drops blank paragraphs between them)'
+            )
+            ->addOption(
                 self::OPTION_RESTORE,
                 null,
                 InputOption::VALUE_REQUIRED,
@@ -79,6 +86,10 @@ class MigrateWidgetsCommand extends Command
         $modes = (int) ($restore !== null) + (int) ($purge !== null) + (int) $list;
         if ($modes > 1 || ($modes === 1 && $apply)) {
             return $this->fail($output, '--restore, --list-backups, --purge-backups and --apply cannot be combined.');
+        }
+        $splitText = (bool) $input->getOption(self::OPTION_SPLIT_TEXT);
+        if ($modes === 1 && $splitText) {
+            return $this->fail($output, '--split-text only applies to a migration.');
         }
         if (($restore === '') || ($purge === '')) {
             return $this->fail($output, 'A run ID is required (or "all" for --purge-backups).');
@@ -117,7 +128,7 @@ class MigrateWidgetsCommand extends Command
         }
 
         $runId = $this->migrator->generateRunId();
-        $report = $this->migrator->migrate($types, $ids, $apply, $runId);
+        $report = $this->migrator->migrate($types, $ids, $apply, $runId, $splitText);
         $exit = $this->render($output, $report, true);
 
         if (!$apply) {
