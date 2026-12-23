@@ -3,13 +3,17 @@
 A console command that converts `{{widget}}` directives stored in Page Builder **text** elements into
 **CMS Widget** elements (`data-content-type="widget"`), with a database backup and a restore for every change.
 
+A second command converts the **preview options** in `etc/widget.xml` files from the syntax of
+`mage-os/module-page-builder-widget` 1.x to that of 2.0: see [Converting widget.xml preview options](#converting-widgetxml-preview-options).
+
 Why: a directive typed or pasted into a Page Builder text element renders on the storefront, but the stage shows it as
 plain text, and it can only be edited as text. A CMS Widget element shows the widget's stage preview (see
 `mage-os/module-page-builder-widget`) and is edited with the widget's options form. This module moves existing
 content to that format in bulk, without retyping anything.
 
 - **Dry run by default.** Nothing is written without `--apply`.
-- **Directives are never rewritten.** Only the HTML around them changes.
+- **Widget values are never changed.** The HTML around a directive changes, and the directive is HTML-encoded once, as
+  Page Builder stores it in a widget element.
 - **Safe to run twice.** Content that is already converted is not touched again.
 - **Every change is backed up** and can be undone, per run or per item.
 
@@ -20,6 +24,7 @@ content to that format in bulk, without retyping anything.
 - [What it covers](#what-it-covers)
 - [What gets converted](#what-gets-converted)
 - [Command reference](#command-reference)
+- [Converting widget.xml preview options](#converting-widgetxml-preview-options)
 - [Backup and restore](#backup-and-restore)
 - [Side effects and caches](#side-effects-and-caches)
 - [Recommended workflow](#recommended-workflow)
@@ -31,8 +36,9 @@ content to that format in bulk, without retyping anything.
 ## Requirements and installation
 
 - Magento 2.4.x with `Magento_Cms`, `Magento_Catalog` and `Magento_PageBuilder`, PHP 8.1 or later.
-- `mage-os/module-page-builder-widget` is not required by the code, but without it the CMS Widget element has no
-  stage preview, which is the point of the migration.
+- `mage-os/module-page-builder-widget` **2.0 or later** is not required by the code, but needed in practice: it
+  provides the CMS Widget element and its preview, and decodes the directive on the storefront. Without it, or with
+  1.x, values with `&`, `"`, `<` or `>` are shown escaped twice in converted elements.
 
 ```bash
 bin/magento setup:upgrade        # creates the table mageos_widget_migration_backup
@@ -81,7 +87,7 @@ Before (a text element holding two directives):
 </div>
 ```
 
-After (same row, one element per directive, directives unchanged):
+After (same row, one element per directive):
 
 ```html
 <div data-content-type="row" ...>
@@ -139,6 +145,41 @@ The exit code is 1 if any item has the status `error` or the options are invalid
 `--restore`, `--list-backups`, `--purge-backups` and `--apply` exclude each other (the command fails instead of
 picking one). `--list-backups` and `--purge-backups` do not accept `--type` or `--id`. Values from the database
 (identifiers, names, error messages) are printed with control characters removed and console formatting tags escaped.
+
+## Converting widget.xml preview options
+
+`bin/magento mageos:widget:migrate-preview-config [--module=Vendor_Module] [--apply]`
+
+For developers. Page Builder Widget 1.x read the preview options from its own elements; 2.0 reads them from a hidden
+`pagebuilder_preview` parameter and ignores the old elements.
+
+| 1.x element | Item in `pagebuilder_preview` |
+| --- | --- |
+| `<previewTemplates>` | `templates` |
+| `<previewBlock>` | `block` |
+| `<previewBlockArguments>`, type `string` / `object` | `arguments` / `objects` |
+| `<previewCss>`, `<previewJs>` | `css`, `js` |
+
+The schema of the file is set to Magento's own (`Magento_Widget:etc/widget.xsd`). Only the converted parts of the file
+change, and the result is checked against Magento's schema before it is written.
+
+| Option | Meaning |
+| --- | --- |
+| `--apply` | Write the files. Without it the command only reports. Needs Page Builder Widget 2.0 or later. |
+| `--module=Vendor_Module` | Only this module (repeatable). Default: every installed module and theme. |
+
+- **Files in `vendor/` are never written**, only reported (`in vendor`): change them in the package's repository. A
+  package symlinked from outside `vendor/` is written.
+- **There is no backup**: commit first, then review with `git diff`.
+- References to the preview templates, blocks and styles that 1.x shipped and 2.0 removed are left out and listed:
+  those widgets are previewed with their real templates.
+- A widget with both syntaxes, or an argument of another type, is not converted: the file gets the status `error`.
+
+**To do by hand** (the command lists what it finds under "To check by hand"): 1.x rendered previews in the admin, 2.0
+renders them on the storefront. Preview templates, CSS and JS in `view/adminhtml` must move to `view/frontend` and work
+there; admin blocks need a frontend class. Often the real template previews well and the option can be deleted. Also
+remove `getChildHtml('previewAssets')` from the templates, and allow `^2.0` of `mage-os/module-page-builder-widget` in
+the module's `composer.json`. The checks look at files and classes only, open the stage to see the result.
 
 ## Backup and restore
 
@@ -204,6 +245,10 @@ registration.php, composer.json, etc/module.xml        module setup (sequence: M
 etc/di.xml                                             registers the command in Magento\Framework\Console\CommandList
 etc/db_schema.xml, db_schema_whitelist.json            table mageos_widget_migration_backup
 Console/Command/MigrateWidgetsCommand.php              options, output tables, exit code; no business logic
+Console/Command/MigratePreviewConfigCommand.php        the same for the widget.xml conversion
+Model/PreviewConfig/XmlConverter.php                   pure string conversion of a widget.xml (no Magento dependencies)
+Model/PreviewConfig/Migrator.php                       finds, validates and writes the widget.xml files
+Model/PreviewConfig/AssetChecker.php                   finds preview files and classes that still belong to the admin
 Model/Migrator.php                                     migrate() and restore(); one transaction per item
 Model/ContentConverter.php                             pure string conversion (no Magento dependencies): convert(string): ConversionResult
 Model/ConversionResult.php                             new content, converted count, skipped count
@@ -223,6 +268,10 @@ Design decisions to keep:
   expression only matches a text element with exactly `data-appearance="default" data-element="main"` and no other
   attributes, and a body that is only directives (each directive ends at the first `}}`, like Magento's own directive
   filter). Widening it risks dropping styling or text; add a test first.
+- **The directive is encoded once when it moves into a widget element.** A text element is rendered as stored; the
+  directive of a widget element is decoded first (`PrepareWidgetElements` in Page Builder Widget 2.0). Without the
+  encoding `title="5&quot; pipe"` would become `title="5" pipe"`, and `&lt;b&gt;` would become markup.
+- **widget.xml files are edited as text**, by offsets, not saved with DOM, which would reformat the rest of the file.
 - **The backup is written inside the same transaction as the change, after the row is locked and re-checked.**
 - **Restore verifies `migrated_hash` first.** Do not remove this check.
 - **Saves go through models**, never raw SQL, so caches and indexes follow.
@@ -239,7 +288,7 @@ because they only use `type`, `id` and `store`.
 vendor/bin/phpunit -c dev/tests/unit/phpunit.xml.dist app/code/MageOS/WidgetMigration/Test/Unit
 ```
 
-(inside `warden shell` for a Warden project). 43 unit tests:
+(inside `warden shell` for a Warden project). 63 unit tests:
 
 - `ContentConverterTest`: single and multiple directives, `<div>`, `<p>` and bare wrappers, whitespace, mixed content,
   styled text elements, existing widget elements, idempotency.
@@ -248,18 +297,27 @@ vendor/bin/phpunit -c dev/tests/unit/phpunit.xml.dist app/code/MageOS/WidgetMigr
   restore (unchanged, edited since, missing, type/id filters, unknown run).
 - `MigrateWidgetsCommandTest`: invalid and missing `--id`/`--type`, conflicting modes, `--force` for purge, run ID and
   undo output, exit codes, and escaping of database values in the output.
+- `PreviewConfig\XmlConverterTest`: every option, formatting kept, no parameters, single-line and Windows files, removed
+  references, refused files.
+- `PreviewConfig\MigratorTest`, `MigratePreviewConfigCommandTest`: dry run, `vendor/` never written, module filter,
+  broken files, `--apply` refused without Page Builder Widget 2.0, exit codes.
 - `BackupRepositoryTest`: the rows written, and the scope of purge and read. A
 PHPUnit warning about an Allure config file is a project test-runner issue, not a failure of these tests.
 
 The real database is not covered by automated tests (`ContentStorage` and the table were not unit tested). They were
 checked by hand: on a temporary copy of a block (apply, re-run, restore after a manual edit is refused, restore is
 byte-identical), and on a real category with values in 5 store views (every store view converted and restored
-byte-identical, with the EAV normalization described above).
+byte-identical, with the EAV normalization described above). Also checked by hand on Magento 2.4.9: a widget value with
+quotes, `&` and tags renders the same before and after the migration and after a restore; and the preview options of a
+widget.xml with 12 widgets are read back by Page Builder Widget 2.0 as declared. Not checked: the previews of converted
+widgets in the Page Builder stage.
 
 ## Limitations
 
 - Only text elements with default attributes and no other content are converted (see the table above).
 - Only `data-content-type="text"` is handled, and only the `description` attribute of categories.
+- Content converted with 0.1.0 has directives without the extra encoding. If widget values contain `&quot;`, `&lt;` or
+  `&amp;`, restore that run (`--restore`) and migrate again; running the command again does not repair them.
 - Widget directives are expected unescaped in the stored content, as Page Builder stores them.
 - One `--type` per run.
 - There is no lookup by item for a restore: the run ID is required.

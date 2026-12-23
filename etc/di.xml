@@ -4,6 +4,7 @@
         <arguments>
             <argument name="commands" xsi:type="array">
                 <item name="mageos_widget_migration_migrate" xsi:type="object">MageOS\WidgetMigration\Console\Command\MigrateWidgetsCommand</item>
+                <item name="mageos_widget_migration_preview_config" xsi:type="object">MageOS\WidgetMigration\Console\Command\MigratePreviewConfigCommand</item>
             </argument>
         </arguments>
     </type>
